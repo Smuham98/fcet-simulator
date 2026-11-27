@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FCET Value Simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: business calculator — inputs column beside live results; per-kW answer first, then year-by-year, then the goal check */
+:root{
+  --bg:#f3f4f6; --panel:#ffffff; --ink:#151a24; --muted:#5b6474; --line:#d9dde4;
+  --cobalt:#2643b8; --cobalt-soft:#e6eaf8; --ceria:#b08410; --ceria-soft:#f6efd9;
+  --slate:#8a93a5; --good:#1f7a4d; --good-soft:#e2f2e9; --bad:#b4372f; --bad-soft:#f8e4e2; --warn:#9a6a00;
+  --display:"Archivo",ui-sans-serif,system-ui,sans-serif;
+  --body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1219; --panel:#171b25; --ink:#e7eaf0; --muted:#98a1b2; --line:#2a3040;
+  --cobalt:#7d93ff; --cobalt-soft:#1f2747; --ceria:#e2b94a; --ceria-soft:#3a3018;
+  --slate:#6b7489; --good:#5cc790; --good-soft:#173527; --bad:#f07b72; --bad-soft:#3d1e1c; --warn:#e6b450; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1219; --panel:#171b25; --ink:#e7eaf0; --muted:#98a1b2; --line:#2a3040;
+  --cobalt:#7d93ff; --cobalt-soft:#1f2747; --ceria:#e2b94a; --ceria-soft:#3a3018;
+  --slate:#6b7489; --good:#5cc790; --good-soft:#173527; --bad:#f07b72; --bad-soft:#3d1e1c; --warn:#e6b450; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:24px}
+header{display:grid;gap:10px}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:var(--display);font-stretch:80%;font-weight:800;font-size:clamp(30px,5vw,46px);line-height:1.02;margin:0;text-wrap:balance}
+h2{font-family:var(--display);font-stretch:85%;font-weight:700;font-size:22px;margin:0;text-wrap:balance}
+h3{font-family:var(--display);font-weight:600;font-size:15px;margin:0}
+p{margin:0;max-width:70ch}
+.lede{color:var(--muted)}
+.banner{font-size:13px;color:var(--warn);border:1px dashed var(--warn);border-radius:6px;padding:10px 12px}
+.module{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px;display:grid;gap:20px;min-width:0}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{font:500 13px var(--body);padding:7px 12px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--cobalt);color:var(--panel)}
+.grid{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:28px}
+@media (max-width:880px){.grid{grid-template-columns:minmax(0,1fr)}}
+.inputs{display:grid;gap:14px;align-content:start}
+.group-label{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:4px;margin-top:8px}
+.field{display:grid;gap:4px}
+.field-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.field label{font-size:14px;font-weight:500}
+.val{font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--cobalt)}
+.hint{font-size:12px;color:var(--muted)}
+.hint b{color:var(--ink);font-weight:500}
+input[type=range]{width:100%;accent-color:var(--cobalt);margin:0}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cobalt);outline-offset:2px}
+.outputs{display:grid;gap:22px;align-content:start;min-width:0}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.kpis.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:640px){.kpis,.kpis.three{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--panel);padding:12px 14px;display:grid;gap:2px;align-content:start}
+.kpi .k{font-size:12.5px;color:var(--muted)}
+.kpi .v{font-family:var(--mono);font-size:21px;font-weight:500;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:12px;color:var(--muted)}
+.kpi.hero .v{color:var(--cobalt)}
+.neg{color:var(--bad)!important}
+.chart-box{display:grid;gap:8px;min-width:0}
+.chart-box svg{width:100%;height:auto;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.note{font-size:12.5px;color:var(--muted);border-left:2px solid var(--line);padding-left:10px}
+.answers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:600px){.answers{grid-template-columns:minmax(0,1fr)}}
+.ans{border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:grid;gap:4px;align-content:start}
+.ans .q{font-size:12.5px;color:var(--muted)}
+.ans .a{font-size:14px}
+.ans .a b{font-family:var(--mono);font-weight:500}
+.cond-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chip{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:3px;white-space:nowrap}
+.chip.met{background:var(--good-soft);color:var(--good)}
+.chip.gap{background:var(--ceria-soft);color:var(--warn)}
+.chip.no{background:var(--bad-soft);color:var(--bad)}
+.verdict{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-radius:8px;padding:14px 16px;font-size:15px}
+.verdict.met{background:var(--good-soft)}
+.verdict.gap{background:var(--ceria-soft)}
+.verdict b{font-family:var(--mono);font-weight:500}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;font-size:13px;width:100%;min-width:520px}
+th,td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:500;color:var(--muted);font-size:12px}
+td{font-family:var(--mono)}
+td:first-child{font-family:var(--body)}
+tr.goal td{font-weight:600;background:var(--cobalt-soft)}
+table.heat{min-width:560px}
+table.heat td{text-align:center;font-size:12px;padding:7px 4px;border:1px solid var(--panel)}
+table.heat td.met{background:var(--good-soft);color:var(--good)}
+table.heat td.near{background:var(--ceria-soft);color:var(--warn)}
+table.heat td.miss{background:var(--bg);color:var(--muted)}
+table.heat td.here{outline:2px solid var(--cobalt);outline-offset:-2px}
+table.heat th{text-align:center}
+table.heat td:first-child,table.heat th:first-child{text-align:left;font-family:var(--mono);background:transparent;color:var(--muted)}
+details{border:1px solid var(--line);border-radius:8px;padding:10px 14px;font-size:13px;color:var(--muted)}
+details summary{cursor:pointer;color:var(--ink);font-weight:500}
+details ul{margin:8px 0 0;padding-left:18px}
+.btn{font:500 13px var(--body);padding:8px 14px;border-radius:6px;border:1px solid var(--cobalt);background:transparent;color:var(--cobalt);cursor:pointer}
+.btn:hover{background:var(--cobalt-soft)}
+textarea#copyfallback{width:100%;font:12px var(--mono);min-height:140px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">FCET · 1-micron ceria barrier layer · Business calculator v1.0</div>
+  <h1>FCET Value Simulator</h1>
+  <p class="lede">Move the sliders to see what FCET's 1-micron ceria layer is worth: how much a fuel cell maker saves on every kW, how much FCET earns, and what it takes to hit a revenue goal. Everything is measured in kW of fuel cell capacity.</p>
+  <div class="banner"><b>Example numbers.</b> Every starting value is an illustration, not an FCET forecast. Replace them with real figures as they come in.</div>
+</header>
+
+<section class="module" aria-labelledby="calc-h">
+  <div class="toolbar" style="justify-content:space-between">
+    <h2 id="calc-h">Calculator</h2>
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="Scenario">
+        <button type="button" data-scn="conservative">Cautious</button>
+        <button type="button" data-scn="base" aria-pressed="true">Middle</button>
+        <button type="button" data-scn="optimistic">Ambitious</button>
+      </div>
+      <div class="seg" role="group" aria-label="How FCET sells">
+        <button type="button" data-model="service" aria-pressed="true">We coat it</button>
+        <button type="button" data-model="license">They license it</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="inputs" id="inputs"></div>
+
+    <div class="outputs">
+      <div class="chart-box">
+        <h3>On every kW of fuel cell</h3>
+        <div class="kpis" id="perkw"></div>
+      </div>
+
+      <div class="chart-box">
+        <h3>Where each kW of savings goes</h3>
+        <div id="kwChart"></div>
+        <div class="legend">
+          <span><i class="sw" style="background:var(--slate)"></i>FCET's cost to make</span>
+          <span><i class="sw" style="background:var(--cobalt)"></i>FCET profit</span>
+          <span><i class="sw" style="background:var(--good)"></i>Customer keeps</span>
+          <span><i class="sw" style="background:var(--ceria)"></i>Customer's next-best option</span>
+        </div>
+        <p class="hint" id="switchLine"></p>
+      </div>
+
+      <div class="chart-box">
+        <h3>Each year at full volume</h3>
+        <div class="kpis three" id="annual"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="module" aria-labelledby="goal-h">
+  <h2 id="goal-h">Revenue goal</h2>
+  <div class="verdict" id="verdict"></div>
+
+  <div class="chart-box">
+    <h3>FCET revenue by year</h3>
+    <div id="revChart"></div>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--cobalt)"></i>Revenue</span>
+      <span><i class="sw" style="background:var(--ceria)"></i>Goal</span>
+      <span><i class="sw" style="background:var(--ceria-soft);border:1px solid var(--ceria)"></i>Testing with the customer, no sales yet</span>
+    </div>
+  </div>
+
+  <div class="chart-box">
+    <h3>What it takes to hit the goal</h3>
+    <p class="hint">Each card changes one thing and keeps everything else as set above.</p>
+    <div class="answers" id="conditions"></div>
+  </div>
+
+  <div class="chart-box">
+    <h3>Goal grid: kW sold per year × FCET's cut</h3>
+    <p class="hint" id="gridHint"></p>
+    <div class="table-wrap"><table class="heat" id="heat"></table></div>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--good-soft);border:1px solid var(--good)"></i>Hits the goal</span>
+      <span><i class="sw" style="background:var(--ceria-soft);border:1px solid var(--warn)"></i>At least half the goal</span>
+      <span><i class="sw" style="border:2px solid var(--cobalt)"></i>Closest to your settings</span>
+    </div>
+  </div>
+
+  <div class="chart-box">
+    <h3>Year by year</h3>
+    <div class="table-wrap"><table id="yearTable"></table></div>
+  </div>
+
+  <div class="toolbar">
+    <button class="btn" type="button" id="copyBtn">Copy a summary</button>
+  </div>
+  <textarea id="copyfallback" hidden readonly aria-label="Summary text to copy"></textarea>
+
+  <details>
+    <summary>How the savings from running cooler are worked out</summary>
+    <ul>
+      <li>The FCET layer is fixed at <b>1 micron of ceria</b> (gadolinium-doped ceria). A standard fuel cell uses a 10-micron layer and runs at about 800 °C.</li>
+      <li>Running cooler saves money three ways: smaller heat-handling equipment ($40 per kW for every 100 °C cooler), cheaper steel parts and seals at 650 °C or below ($60 per kW), and the change in power each cell delivers.</li>
+      <li>Below about 600 °C, other parts of the fuel cell (the electrodes) slow it down, so savings drop. That is why 600–650 °C is the sweet spot.</li>
+      <li>These engineering assumptions are fixed so the calculator stays simple. They are estimates and should be replaced with FCET test data.</li>
+      <li>Money model: no sales during customer testing, then sales grow evenly until full volume. Taxes, financing and price changes are left out.</li>
+    </ul>
+  </details>
+</section>
+</div>
+
+<script>
+(function(){
+const $=s=>document.querySelector(s);
+const kw=v=>Math.round(v).toLocaleString("en-US")+" kW";
+function money(v){if(!isFinite(v))return "—";const a=Math.abs(v),s=v<0?"−":"";
+  if(a>=1e9)return s+"$"+(a/1e9).toFixed(2)+"B";
+  if(a>=1e6)return s+"$"+(a/1e6).toFixed(a>=1e7?1:2)+"M";
+  if(a>=1e4)return s+"$"+Math.round(a/1e3)+"k";
+  if(a>=1e3)return s+"$"+(a/1e3).toFixed(1)+"k";
+  return s+"$"+Math.round(a)}
+const perkw=v=>(v<0?"−$":"$")+Math.abs(v).toLocaleString("en-US",{maximumFractionDigits:Math.abs(v)<100?2:0})+"/kW";
+const pct=(v,d=0)=>isFinite(v)?(v*100).toFixed(d)+"%":"—";
+
+/* ---------- Business inputs ---------- */
+const FIELDS=[
+ {g:"The customer"},
+ {id:"perCust",label:"kW each customer buys per year",min:10000,max:1000000,step:10000,fmt:kw,hint:"Fuel cell capacity using FCET's layer"},
+ {id:"cust",label:"Number of customers",min:1,max:10,step:1,fmt:v=>String(v),hint:"Fuel cell makers signed"},
+ {id:"cost",label:"Customer's cost today",min:500,max:4000,step:50,fmt:v=>"$"+v.toLocaleString()+"/kW",hint:"What a fuel cell stack costs them now"},
+ {id:"comp",label:"Customer's next-best option saves",min:0,max:500,step:5,fmt:v=>"$"+v+"/kW",hint:"What they could save without FCET"},
+ {g:"What FCET's layer saves"},
+ {id:"T",label:"Operating temperature",min:550,max:800,step:10,fmt:v=>v+" °C",hint:"",temp:true},
+ {id:"other",label:"Other savings from the layer",min:0,max:500,step:5,fmt:v=>"$"+v+"/kW",hint:"Less material, simpler manufacturing"},
+ {g:"FCET's deal"},
+ {id:"cut",label:"FCET's cut of the savings",min:5,max:60,step:1,fmt:v=>v+"%",hint:"What FCET charges, as a share of what it saves them"},
+ {id:"make",label:"FCET's cost to make",min:0,max:50,step:0.5,fmt:v=>"$"+v.toFixed(2)+"/kW",hint:"Materials, labor, energy",only:"service"},
+ {g:"Getting started"},
+ {id:"upfront",label:"Upfront investment",min:0,max:10000000,step:100000,fmt:money,hint:"Equipment and customer testing before the first sale"},
+ {id:"overhead",label:"Yearly running costs",min:0,max:5000000,step:50000,fmt:v=>money(v)+"/yr",hint:"Staff, building, patents"},
+ {id:"qual",label:"Customer testing time",min:0.5,max:4,step:0.5,fmt:v=>v+" yr",hint:"Before the first paid order"},
+ {id:"ramp",label:"Time to full volume",min:0,max:4,step:0.5,fmt:v=>v+" yr",hint:"After the first order"},
+ {g:"Market and goal"},
+ {id:"market",label:"Whole market per year",min:100000,max:10000000,step:100000,fmt:kw,hint:"All fuel cell capacity sold per year"},
+ {id:"goal",label:"Yearly revenue goal",min:1000000,max:150000000,step:1000000,fmt:money,hint:""},
+ {id:"goalYr",label:"Hit the goal by",min:2,max:10,step:1,fmt:v=>"Year "+v,hint:""},
+];
+const SCN={
+ conservative:{perCust:50000,cust:1,cost:2000,comp:50,T:650,other:50,cut:20,make:6,upfront:3000000,overhead:600000,qual:2.5,ramp:3},
+ base:{perCust:150000,cust:2,cost:1500,comp:50,T:600,other:100,cut:30,make:4,upfront:2000000,overhead:500000,qual:1.5,ramp:2},
+ optimistic:{perCust:250000,cust:3,cost:1200,comp:50,T:620,other:150,cut:30,make:3,upfront:1500000,overhead:450000,qual:1,ramp:1.5},
+};
+let S=Object.assign({market:2000000,goal:50000000,goalYr:5},SCN.base), model="service";
+
+/* ---------- Fixed engineering (1-micron ceria layer) ---------- */
+const kB=8.617e-5;
+const MAT={ysz:{s0:0.04,T0:1073.15,Ea:1.0},gdc:{s0:0.025,T0:873.15,Ea:0.7}};
+const ENG={baseT:800,j:0.5,thick:10,film:1,eBase:0.2,e600:0.25,eEa:0.9,bop:40,parts:60,partsT:650};
+function sigma(m,Tc){const p=MAT[m],T=Tc+273.15;return p.s0*(p.T0/T)*Math.exp(-p.Ea/kB*(1/T-1/p.T0))}
+function asr(m,um,Tc){return um*1e-4/sigma(m,Tc)}
+function elec(Tc){return ENG.e600*Math.exp(ENG.eEa/kB*(1/(Tc+273.15)-1/873.15))}
+function tempSav(Tc){
+  const vb=1-ENG.j*(asr("ysz",ENG.thick,ENG.baseT)+ENG.eBase);
+  const vt=1-ENG.j*(asr("gdc",ENG.film,Tc)+elec(Tc));
+  const power=S.cost*(1-vb/Math.max(vt,0.05));
+  return ENG.bop*(ENG.baseT-Tc)/100+(Tc<=ENG.partsT?ENG.parts:0)+power;
+}
+
+/* ---------- Money model ---------- */
+function unit(){
+  const sav=tempSav(S.T)+S.other, fee=S.cut/100*sav, make=model==="service"?S.make:0;
+  return {sav,fee,make,profit:fee-make,keeps:sav-fee};
+}
+const vol=()=>S.perCust*S.cust;
+function frac(m){const q=S.qual*12;if(m<q)return 0;if(S.ramp===0)return 1;return Math.min(1,(m-q+0.5)/(S.ramp*12))}
+function yearFrac(y){let f=0;for(let m=(y-1)*12;m<y*12;m++)f+=frac(m);return f/12}
+function years(){
+  const u=unit(),V=vol(),N=Math.max(8,S.goalYr),out=[];let cum=-S.upfront,low=cum,lowY=0;
+  for(let y=1;y<=N;y++){const f=yearFrac(y),k=V*f,rev=k*u.fee,prof=k*u.profit-S.overhead;cum+=prof;if(cum<low){low=cum;lowY=y}out.push({y,f,k,rev,prof,cum})}
+  const pay=out.find(r=>r.cum>=0);
+  return {rows:out,need:-low,payback:pay?pay.y:null,u};
+}
+
+/* ---------- Inputs UI ---------- */
+function buildInputs(){
+  const c=$("#inputs");c.innerHTML="";
+  FIELDS.forEach(f=>{
+    if(f.g){const d=document.createElement("div");d.className="group-label";d.textContent=f.g;c.appendChild(d);return}
+    const w=document.createElement("div");w.className="field";w.dataset.only=f.only||"";
+    w.innerHTML=`<div class="field-top"><label for="in-${f.id}">${f.label}</label><span class="val" id="v-${f.id}"></span></div>
+      <input type="range" id="in-${f.id}" min="${f.min}" max="${f.max}" step="${f.step}" value="${S[f.id]}">
+      <span class="hint" id="h-${f.id}">${f.hint}</span>`;
+    c.appendChild(w);
+    const i=w.querySelector("input");i.addEventListener("input",()=>{S[f.id]=parseFloat(i.value);render()});
+  });
+}
+function syncInputs(){
+  FIELDS.forEach(f=>{if(!f.id)return;$("#in-"+f.id).value=S[f.id];$("#v-"+f.id).textContent=f.fmt(S[f.id])});
+  document.querySelectorAll("#inputs .field").forEach(w=>{w.hidden=!!w.dataset.only&&w.dataset.only!==model});
+  const ts=tempSav(S.T);
+  $("#h-T").innerHTML=`Saves <b>${perkw(ts)}</b> vs a standard 800 °C fuel cell. ${S.T<600?"Below 600 °C other parts of the cell hold it back.":S.T<=650?"Inside the 600–650 °C sweet spot.":"Cooler is better; the goal is 600–650 °C."}`;
+  $("#h-goal").textContent=`Total sales of FCET's layer in Year ${S.goalYr}`;
+  $("#h-goalYr").textContent=`Year 1 starts when funding arrives`;
+}
+
+/* ---------- Render ---------- */
+function tile(k,v,s,cls=""){return `<div class="kpi ${cls}"><span class="k">${k}</span><span class="v">${v}</span>${s?`<span class="s">${s}</span>`:""}</div>`}
+function render(){
+  syncInputs();
+  const Y=years(),u=Y.u,V=vol();
+  $("#perkw").innerHTML=
+    tile("Customer saves",`<span class="${u.sav<0?"neg":""}">${perkw(u.sav)}</span>`,`${pct(u.sav/S.cost)} of their cost`)+
+    tile("FCET charges",perkw(u.fee),`${S.cut}% of the savings`,"hero")+
+    tile("Customer keeps",`<span class="${u.keeps<0?"neg":""}">${perkw(u.keeps)}</span>`,`${100-S.cut}% of the savings`)+
+    tile("FCET profit",`<span class="${u.profit<0?"neg":""}">${perkw(u.profit)}</span>`,model==="service"?`after ${perkw(u.make)} to make`:"license: no cost to make");
+  kwChart(u);
+  $("#switchLine").innerHTML=u.keeps>S.comp
+    ?`The customer keeps <b>${perkw(u.keeps)}</b>, more than the <b>${perkw(S.comp)}</b> from their next-best option. They have a reason to buy.`
+    :`The customer keeps <b>${perkw(u.keeps)}</b>, less than the <b>${perkw(S.comp)}</b> from their next-best option. Lower FCET's cut or raise the savings.`;
+  const fullRev=V*u.fee, fullProf=V*u.profit-S.overhead;
+  $("#annual").innerHTML=
+    tile("kW sold per year",kw(V),`${S.cust} × ${kw(S.perCust)} · ${pct(V/S.market,1)} of the market`)+
+    tile("FCET revenue",money(fullRev),"per year","hero")+
+    tile("FCET profit",`<span class="${fullProf<0?"neg":""}">${money(fullProf)}</span>`,"per year, after running costs");
+  goal(Y);
+}
+
+function kwChart(u){
+  const W=640,H=140,L=170,R=70,T=12,bh=26;
+  const max=Math.max(u.sav,S.comp,1)*1.05,sc=v=>Math.max(0,v)/max*(W-L-R),x=v=>L+sc(v);
+  let g="";
+  niceTicks(0,max,4).forEach(t=>g+=`<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${T+90}" stroke="var(--line)"/><text x="${x(t)}" y="${H-6}" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono,monospace">$${Math.round(t).toLocaleString()}</text>`);
+  const y1=T+8,y2=T+56;
+  g+=`<text x="${L-10}" y="${y1+17}" text-anchor="end" font-size="12.5" fill="var(--ink)" font-family="IBM Plex Sans,sans-serif">With FCET's layer</text>`;
+  let cx=L;[[u.make,"var(--slate)"],[u.profit,"var(--cobalt)"],[u.keeps,"var(--good)"]].forEach(([v,c])=>{const w=sc(v);g+=`<rect x="${cx}" y="${y1}" width="${w}" height="${bh}" fill="${c}"/>`;cx+=w});
+  g+=`<text x="${x(u.sav)+6}" y="${y1+17}" font-size="12" fill="var(--ink)" font-family="IBM Plex Mono,monospace">${perkw(u.sav)}</text>`;
+  g+=`<text x="${L-10}" y="${y2+17}" text-anchor="end" font-size="12.5" fill="var(--ink)" font-family="IBM Plex Sans,sans-serif">Next-best option</text>`;
+  g+=`<rect x="${L}" y="${y2}" width="${sc(S.comp)}" height="${bh}" fill="var(--ceria)"/>`;
+  g+=`<text x="${x(S.comp)+6}" y="${y2+17}" font-size="12" fill="var(--ink)" font-family="IBM Plex Mono,monospace">${perkw(S.comp)}</text>`;
+  $("#kwChart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="How savings per kW are split">${g}</svg>`;
+}
+function niceTicks(lo,hi,n){const span=hi-lo;if(span<=0)return[lo];const raw=span/n,mag=Math.pow(10,Math.floor(Math.log10(raw)));const st=[1,2,2.5,5,10].map(s=>s*mag).find(s=>span/s<=n)||mag*10;const o=[];for(let t=Math.ceil(lo/st)*st;t<=hi+1e-9;t+=st)o.push(Math.abs(t)<1e-9?0:t);return o}
+
+function goal(Y){
+  const u=Y.u,V=vol(),G=S.goal,gy=S.goalYr,row=Y.rows[gy-1],f=row.f,hit=row.rev>=G;
+  $("#verdict").className="verdict "+(hit?"met":"gap");
+  $("#verdict").innerHTML=hit
+    ?`<span class="chip met">On track</span><span>Year ${gy} revenue is <b>${money(row.rev)}</b>, above the <b>${money(G)}</b> goal.</span>`
+    :`<span class="chip gap">Short</span><span>Year ${gy} revenue is <b>${money(row.rev)}</b>, <b>${pct(row.rev/G)}</b> of the <b>${money(G)}</b> goal.</span>`;
+  revChart(Y);
+
+  const conds=[];
+  const card=(q,st,body,sub)=>conds.push({q,st,body,sub});
+  // kW needed
+  if(f<=0){card("Timing","no",`No sales yet in Year ${gy}: customer testing takes ${S.qual} years.`,"Shorten testing or pick a later year");}
+  else{
+    const needKW=u.fee>0?G/(u.fee*f):Infinity;
+    card("kW sold per year",needKW>S.market?"no":V>=needKW?"met":"gap",
+      isFinite(needKW)?`<b>${kw(needKW)}</b> a year, about <b>${Math.ceil(needKW/S.perCust)}</b> customer${Math.ceil(needKW/S.perCust)>1?"s":""} at ${kw(S.perCust)} each`:"Not possible: FCET earns nothing per kW",
+      isFinite(needKW)?`${pct(needKW/S.market,1)} of the whole market · today ${kw(V)}`:"");
+    const needCut=G/(V*u.sav*f);
+    const maxCut=u.sav>0?1-S.comp/u.sav:0;
+    card("FCET's cut needed",needCut>1||u.sav<=0?"no":S.cut/100>=needCut?(needCut<=maxCut?"met":"gap"):(needCut<=maxCut?"gap":"no"),
+      u.sav>0?`<b>${pct(needCut)}</b> of the savings = <b>${perkw(needCut*u.sav)}</b>`:"The layer saves nothing at these settings",
+      u.sav>0?(needCut>maxCut?`Above ${pct(maxCut)} the customer is better off with their next-best option`:`Today ${S.cut}%`):"");
+    const needSav=G/(V*S.cut/100*f);
+    card("Savings per kW needed",needSav>S.cost?"no":u.sav>=needSav?"met":"gap",
+      `<b>${perkw(needSav)}</b>, ${pct(needSav/S.cost)} of what a fuel cell costs today`,
+      `Today ${perkw(u.sav)}`);
+    card("Timing",f>=1?"met":"gap",
+      f>=1?`Full volume is reached by Year ${gy}.`:`In Year ${gy} FCET is only at <b>${pct(f)}</b> of full volume.`,
+      `Testing ${S.qual} yr + ramp ${S.ramp} yr`);
+  }
+  const label={met:"Met",gap:"Not yet",no:"Not realistic"};
+  $("#conditions").innerHTML=conds.map(c=>`<div class="ans"><div class="cond-head"><span class="q">${c.q}</span><span class="chip ${c.st}">${label[c.st]}</span></div><span class="a">${c.body}</span>${c.sub?`<span class="hint">${c.sub}</span>`:""}</div>`).join("");
+
+  // goal grid
+  const kws=[50000,100000,250000,500000,750000,1000000,1500000,2000000],cuts=[10,15,20,25,30,40,50];
+  const near=(a,v)=>a.reduce((p,c)=>Math.abs(c-v)<Math.abs(p-v)?c:p);
+  const nk=near(kws,V),nc=near(cuts,S.cut);
+  $("#gridHint").textContent=`Year ${gy} revenue for each combination, with savings of ${perkw(u.sav)} and ${f<1?pct(f)+" of full volume reached":"full volume reached"}.`;
+  let h=`<thead><tr><th>kW per year ↓ · FCET's cut →</th>${cuts.map(c=>`<th>${c}%</th>`).join("")}</tr></thead><tbody>`;
+  kws.forEach(k=>{h+=`<tr><td>${k.toLocaleString()} kW</td>`;cuts.forEach(c=>{const v=k*c/100*u.sav*f;const cl=v>=G?"met":v>=G/2?"near":"miss";h+=`<td class="${cl}${k===nk&&c===nc?" here":""}">${money(v)}</td>`});h+="</tr>"});
+  $("#heat").innerHTML=h+"</tbody>";
+
+  // year table
+  $("#yearTable").innerHTML=`<thead><tr><th>Year</th><th>kW sold</th><th>Revenue</th><th>Profit</th><th>Cash to date</th></tr></thead><tbody>`+
+    Y.rows.map(r=>`<tr class="${r.y===gy?"goal":""}"><td>Year ${r.y}${r.y===gy?" (goal)":""}</td><td>${Math.round(r.k).toLocaleString()}</td><td>${money(r.rev)}</td><td class="${r.prof<0?"neg":""}">${money(r.prof)}</td><td class="${r.cum<0?"neg":""}">${money(r.cum)}</td></tr>`).join("")+
+    `</tbody>`+`<tfoot><tr><td colspan="5" style="text-align:left;font-family:var(--body);color:var(--muted);border:0;padding-top:10px">Money needed before FCET pays for itself: <b style="color:var(--ink)">${money(Y.need)}</b>. ${Y.payback?`Investment paid back in Year ${Y.payback}.`:`Not paid back within ${Y.rows.length} years.`}</td></tr></tfoot>`;
+}
+
+function revChart(Y){
+  const W=640,H=230,L=60,R=12,T=14,B=28,pw=W-L-R,ph=H-T-B,n=Y.rows.length;
+  const max=Math.max(S.goal*1.15,...Y.rows.map(r=>r.rev))||1;
+  const y=v=>T+ph-v/max*ph,bw=pw/n;
+  let g="";
+  niceTicks(0,max,4).forEach(t=>g+=`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono,monospace">${money(t)}</text>`);
+  const qEnd=Math.min(n,S.qual);
+  g+=`<rect x="${L}" y="${T}" width="${qEnd/n*pw}" height="${ph}" fill="var(--ceria-soft)" opacity=".7"/>`;
+  Y.rows.forEach((r,i)=>{const x0=L+i*bw+bw*0.18,w=bw*0.64;
+    g+=`<rect x="${x0}" y="${y(r.rev)}" width="${w}" height="${Math.max(0,T+ph-y(r.rev))}" fill="var(--cobalt)" opacity="${r.y===S.goalYr?1:0.55}" rx="2"/>`;
+    g+=`<text x="${x0+w/2}" y="${H-8}" text-anchor="middle" font-size="11" fill="${r.y===S.goalYr?"var(--ink)":"var(--muted)"}" font-weight="${r.y===S.goalYr?600:400}" font-family="IBM Plex Sans,sans-serif">Y${r.y}</text>`});
+  g+=`<line x1="${L}" x2="${W-R}" y1="${y(S.goal)}" y2="${y(S.goal)}" stroke="var(--ceria)" stroke-width="2" stroke-dasharray="6 4"/>`;
+  g+=`<text x="${W-R}" y="${y(S.goal)-6}" text-anchor="end" font-size="11.5" fill="var(--ceria)" font-weight="600" font-family="IBM Plex Sans,sans-serif">Goal ${money(S.goal)}</text>`;
+  $("#revChart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="FCET revenue by year against the goal">${g}</svg>`;
+}
+
+/* ---------- Wiring ---------- */
+buildInputs();
+document.querySelectorAll("[data-scn]").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll("[data-scn]").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  Object.assign(S,SCN[b.dataset.scn]);render()}));
+document.querySelectorAll("[data-model]").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll("[data-model]").forEach(x=>x.setAttribute("aria-pressed",x===b));
+  model=b.dataset.model;render()}));
+$("#copyBtn").addEventListener("click",()=>{
+  const Y=years(),u=Y.u,r=Y.rows[S.goalYr-1];
+  const t=[`FCET Value Simulator (${model==="service"?"FCET coats it":"customer licenses it"})`,"",
+    ...FIELDS.filter(f=>f.id&&(!f.only||f.only===model)).map(f=>`${f.label}: ${f.fmt(S[f.id])}`),"",
+    `Customer saves ${perkw(u.sav)}; FCET charges ${perkw(u.fee)}; customer keeps ${perkw(u.keeps)}; FCET profit ${perkw(u.profit)}`,
+    `kW sold per year at full volume: ${kw(vol())}`,
+    `Year ${S.goalYr} revenue: ${money(r.rev)} vs goal ${money(S.goal)}`,
+    `Money needed before FCET pays for itself: ${money(Y.need)}`].join("\n");
+  const btn=$("#copyBtn"),fb=()=>{const ta=$("#copyfallback");ta.value=t;ta.hidden=false;ta.select();btn.textContent="Select and copy the text below"};
+  try{navigator.clipboard.writeText(t).then(()=>{btn.textContent="Copied";setTimeout(()=>btn.textContent="Copy a summary",1800)},fb)}catch(e){fb()}
+});
+render();
+})();
+</script>
+</body>
+</html>
